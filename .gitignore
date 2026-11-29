@@ -6,3 +6,4 @@ testing
 *.backup
 
 recordvalidator_cli/recordvalidator_cli
+.devcontainer/.env.auth
