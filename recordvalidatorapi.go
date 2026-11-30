@@ -179,7 +179,7 @@ func (s *Server) ClientUpdate(ctx context.Context, in *rcpb.ClientUpdateRequest)
 					s.CtxLog(ctx, fmt.Sprintf("Trying to add %v for %v -> %v, %v, %v [%v]", r.GetRelease().GetInstanceId(), sg.GetName(), app, done, order, sg.GetActive()))
 
 					if app {
-						sg.Ordering[in.GetInstanceId()] = order
+						sg.Ordering[in.GetInstanceId()] = float32(order)
 						if done {
 							sg.CompletedIds = append(sg.CompletedIds, in.GetInstanceId())
 							s.CtxLog(ctx, fmt.Sprintf("Added to complete %v", sg.GetName()))

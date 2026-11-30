@@ -29,14 +29,14 @@ func rightFormatQuantity(r *rcpb.Record) bool {
 
 type schemeGenerator interface {
 	// Does this record apply to the this filter and what's the order
-	filter(rec *rcpb.Record) (bool, bool, float32)
+	filter(rec *rcpb.Record) (bool, bool, float64)
 	name() string
 }
 
 type allTwelves struct {
 }
 
-func (fs *allTwelves) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (fs *allTwelves) filter(rec *rcpb.Record) (bool, bool, float64) {
 	// Can't process these
 	if rec.Metadata.GetCategory() == rcpb.ReleaseMetadata_PARENTS {
 		return false, true, -1
@@ -89,7 +89,7 @@ func (fs *allTwelves) name() string {
 
 type fullScheme struct{}
 
-func (fs *fullScheme) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (fs *fullScheme) filter(rec *rcpb.Record) (bool, bool, float64) {
 	// Can't process these
 	if rec.Metadata.GetCategory() == rcpb.ReleaseMetadata_PARENTS {
 		return false, true, -1
@@ -115,7 +115,7 @@ func (fs *fullScheme) name() string {
 
 type keeperScheme struct{}
 
-func (ks *keeperScheme) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (ks *keeperScheme) filter(rec *rcpb.Record) (bool, bool, float64) {
 	//Is it a keeper?, doess it have a width?
 	return rec.GetMetadata().GetGoalFolder() == 2259637,
 		rec.GetMetadata().GetRecordWidth() > 0 && rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PRE_VALIDATE,
@@ -130,7 +130,7 @@ func (ks *keeperScheme) name() string {
 
 type ageScheme struct{}
 
-func (as *ageScheme) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (as *ageScheme) filter(rec *rcpb.Record) (bool, bool, float64) {
 	// Sold Digital recordings should be included ehre
 	marked := false
 	if rec.Metadata.GetCategory() != rcpb.ReleaseMetadata_LISTED_TO_SELL &&
@@ -152,7 +152,7 @@ func (as *ageScheme) name() string {
 
 type fallScheme struct{}
 
-func (fs *fallScheme) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (fs *fallScheme) filter(rec *rcpb.Record) (bool, bool, float64) {
 	//Is it a keeper?, doess it have a width?
 	return rec.GetMetadata().GetGoalFolder() == 716318,
 		rec.GetMetadata().GetRecordWidth() > 0 && rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PRE_VALIDATE,
@@ -165,7 +165,7 @@ func (fs *fallScheme) name() string {
 
 type nsSleeve struct{}
 
-func (nss *nsSleeve) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (nss *nsSleeve) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rec.GetMetadata().GetFiledUnder() == rcpb.ReleaseMetadata_FILE_12_INCH && rec.GetRelease().GetFolderId() == 242017,
 		rec.GetMetadata().GetSleeve() != rcpb.ReleaseMetadata_SLEEVE_UNKNOWN && rec.GetMetadata().GetSleeve() != rcpb.ReleaseMetadata_VINYL_STORAGE_NO_INNER, -1
 }
@@ -176,7 +176,7 @@ func (nss *nsSleeve) name() string {
 
 type tapeProc struct{}
 
-func (_ *tapeProc) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (_ *tapeProc) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rec.GetMetadata().GetFiledUnder() == rcpb.ReleaseMetadata_FILE_TAPE,
 		rec.GetMetadata().GetCdPath() != "" && rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PRE_VALIDATE, -1
 }
@@ -187,7 +187,7 @@ func (_ *tapeProc) name() string {
 
 type nsSevenSleeve struct{}
 
-func (nss *nsSevenSleeve) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (nss *nsSevenSleeve) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rec.GetMetadata().GetFiledUnder() == rcpb.ReleaseMetadata_FILE_7_INCH && rec.GetRelease().GetFolderId() == 267116,
 		rec.GetMetadata().GetSleeve() != rcpb.ReleaseMetadata_SLEEVE_UNKNOWN && rec.GetMetadata().GetSleeve() != rcpb.ReleaseMetadata_VINYL_STORAGE_NO_INNER, -1
 }
@@ -198,7 +198,7 @@ func (nss *nsSevenSleeve) name() string {
 
 type cdScheme struct{}
 
-func (cds *cdScheme) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (cds *cdScheme) filter(rec *rcpb.Record) (bool, bool, float64) {
 	//Is it a cd?, doess it have a width?
 	return rec.GetRelease().GetFolderId() == 242018,
 		rec.GetMetadata().GetRecordWidth() > 0.1 && rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PRE_VALIDATE,
@@ -211,7 +211,7 @@ func (cds *cdScheme) name() string {
 
 type seScheme struct{}
 
-func (tw *seScheme) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (tw *seScheme) filter(rec *rcpb.Record) (bool, bool, float64) {
 	//Is it a cd?, doess it have a width?
 	return rec.GetRelease().GetFolderId() == 267116,
 		rec.GetMetadata().GetRecordWidth() > 0.2 && rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PRE_VALIDATE,
@@ -224,7 +224,7 @@ func (tw *seScheme) name() string {
 
 type twScheme struct{}
 
-func (tw *twScheme) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (tw *twScheme) filter(rec *rcpb.Record) (bool, bool, float64) {
 	//Is it a cd?, doess it have a width?
 	return rec.GetRelease().GetFolderId() == 242017,
 		rec.GetMetadata().GetRecordWidth() > 0.1 && rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PRE_VALIDATE,
@@ -237,7 +237,7 @@ func (tw *twScheme) name() string {
 
 type tenScheme struct{}
 
-func (tw *tenScheme) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (tw *tenScheme) filter(rec *rcpb.Record) (bool, bool, float64) {
 	isTen := false
 	for _, format := range rec.GetRelease().GetFormats() {
 		if strings.Contains(format.GetName(), "10") {
@@ -261,7 +261,7 @@ func (tw *tenScheme) name() string {
 
 type libScheme struct{}
 
-func (ls *libScheme) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (ls *libScheme) filter(rec *rcpb.Record) (bool, bool, float64) {
 	//Is it a cd?, doess it have a width?
 	return rec.GetMetadata().GetGoalFolder() == 882359 ||
 			rec.GetMetadata().GetGoalFolder() == 1281012 ||
@@ -285,7 +285,7 @@ func (os *older) name() string {
 	return "old_age"
 }
 
-func (os *older) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (os *older) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_UNKNOWN &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_ARRIVED &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PARENTS &&
@@ -301,7 +301,7 @@ func (os *olderND) name() string {
 	return "old_age_no_digital"
 }
 
-func (os *olderND) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (os *olderND) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rightFormatQuantity(rec) &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_UNKNOWN &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_ARRIVED &&
@@ -317,7 +317,7 @@ func (os *olderNDS) name() string {
 	return "old_age_no_digital_singles"
 }
 
-func (os *olderNDS) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (os *olderNDS) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rightFormatQuantity(rec) &&
 			rec.GetMetadata().GetFiledUnder() != rcpb.ReleaseMetadata_FILE_DIGITAL &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_UNKNOWN &&
@@ -334,7 +334,7 @@ func (os *olderNDSF) name() string {
 	return "old_age_no_digital_singles_filable"
 }
 
-func (os *olderNDSF) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (os *olderNDSF) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rightFormatQuantity(rec) &&
 			rec.GetMetadata().GetGoalFolder() == 242017 &&
 			rec.GetMetadata().GetFiledUnder() != rcpb.ReleaseMetadata_FILE_DIGITAL &&
@@ -352,7 +352,7 @@ func (os *veryOldAnything) name() string {
 	return "very_old_anything"
 }
 
-func (os *veryOldAnything) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (os *veryOldAnything) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_UNKNOWN &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_ARRIVED &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PARENTS &&
@@ -370,7 +370,7 @@ func (os *veryOldTwelves) name() string {
 	return "very_old_twelves"
 }
 
-func (os *veryOldTwelves) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (os *veryOldTwelves) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_UNKNOWN &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_ARRIVED &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_UNLISTENED &&
@@ -391,7 +391,7 @@ func (os *olderTwelves) name() string {
 	return "old_age_twelves"
 }
 
-func (os *olderTwelves) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (os *olderTwelves) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_UNKNOWN &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_ARRIVED &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PARENTS &&
@@ -407,7 +407,7 @@ func (os *olderSevens) name() string {
 	return "old_age_sevens"
 }
 
-func (os *olderSevens) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (os *olderSevens) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_UNKNOWN &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_ARRIVED &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PARENTS &&
@@ -423,7 +423,7 @@ func (os *newer) name() string {
 	return "new_age"
 }
 
-func (os *newer) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (os *newer) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_UNKNOWN &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_ARRIVED &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PARENTS &&
@@ -438,7 +438,7 @@ func (os *newerND) name() string {
 	return "new_age_no_digital"
 }
 
-func (os *newerND) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (os *newerND) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rightFormatQuantity(rec) &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_UNKNOWN &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_ARRIVED &&
@@ -453,7 +453,7 @@ func (os *newerNDS) name() string {
 	return "new_age_no_digital_singles"
 }
 
-func (os *newerNDS) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (os *newerNDS) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rightFormatQuantity(rec) &&
 			rec.GetMetadata().GetFiledUnder() != rcpb.ReleaseMetadata_FILE_DIGITAL &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_UNKNOWN &&
@@ -469,7 +469,7 @@ func (os *newerNDSF) name() string {
 	return "new_age_no_digital_singles_filable"
 }
 
-func (os *newerNDSF) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (os *newerNDSF) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rightFormatQuantity(rec) &&
 			rec.GetMetadata().GetGoalFolder() == 242017 &&
 			rec.GetMetadata().GetFiledUnder() != rcpb.ReleaseMetadata_FILE_DIGITAL &&
@@ -486,7 +486,7 @@ func (*newerTwelves) name() string {
 	return "new_age_twelves"
 }
 
-func (*newerTwelves) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*newerTwelves) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_UNKNOWN &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_ARRIVED &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PARENTS &&
@@ -501,7 +501,7 @@ func (*newerSevens) name() string {
 	return "new_age_sevens"
 }
 
-func (*newerSevens) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*newerSevens) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_UNKNOWN &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_ARRIVED &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PARENTS &&
@@ -516,12 +516,12 @@ func (*bad_ones) name() string {
 	return "bad_ones"
 }
 
-func (*bad_ones) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*bad_ones) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_UNKNOWN &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_ARRIVED &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PARENTS &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_SOLD_ARCHIVE, rec.GetMetadata().GetFiledUnder() != rcpb.ReleaseMetadata_FILE_UNKNOWN && rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PRE_VALIDATE,
-		rec.Metadata.GetOverallScore()
+		float64(rec.Metadata.GetOverallScore())
 }
 
 type bad_ones_twelve struct{}
@@ -530,13 +530,13 @@ func (*bad_ones_twelve) name() string {
 	return "bad_ones_twelves"
 }
 
-func (*bad_ones_twelve) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*bad_ones_twelve) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_UNKNOWN &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_ARRIVED &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PARENTS &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_SOLD_ARCHIVE &&
 			rec.GetMetadata().GetGoalFolder() == 242017, rec.GetMetadata().GetFiledUnder() != rcpb.ReleaseMetadata_FILE_UNKNOWN && rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PRE_VALIDATE,
-		rec.GetMetadata().GetOverallScore()
+		float64(rec.GetMetadata().GetOverallScore())
 }
 
 type bad_ones_twelve_single struct{}
@@ -545,13 +545,13 @@ func (*bad_ones_twelve_single) name() string {
 	return "bad_ones_twelves_single"
 }
 
-func (*bad_ones_twelve_single) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*bad_ones_twelve_single) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rightFormatQuantity(rec) && rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_UNKNOWN &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_ARRIVED &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PARENTS &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_SOLD_ARCHIVE &&
 			rec.GetMetadata().GetGoalFolder() == 242017, rec.GetMetadata().GetFiledUnder() != rcpb.ReleaseMetadata_FILE_UNKNOWN && rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PRE_VALIDATE,
-		rec.GetMetadata().GetOverallScore()
+		float64(rec.GetMetadata().GetOverallScore())
 }
 
 type random_twelves_single struct{}
@@ -560,14 +560,14 @@ func (*random_twelves_single) name() string {
 	return "random_twelves_single"
 }
 
-func (*random_twelves_single) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*random_twelves_single) filter(rec *rcpb.Record) (bool, bool, float64) {
 	rand.Seed(time.Now().UnixNano())
 	return rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_UNKNOWN &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_ARRIVED &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PARENTS &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_SOLD_ARCHIVE,
 		rec.GetMetadata().GetFiledUnder() != rcpb.ReleaseMetadata_FILE_UNKNOWN && rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PRE_VALIDATE,
-		rand.Float32()
+		float64(rand.Float32())
 }
 
 type random_twelves_single_v2 struct{}
@@ -576,14 +576,14 @@ func (*random_twelves_single_v2) name() string {
 	return "random_twelves_single_v2"
 }
 
-func (*random_twelves_single_v2) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*random_twelves_single_v2) filter(rec *rcpb.Record) (bool, bool, float64) {
 	rand.Seed(time.Now().UnixNano())
 	return rightFormatQuantity(rec) && rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_UNKNOWN &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_ARRIVED &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PARENTS &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_SOLD_ARCHIVE &&
 			rec.GetMetadata().GetGoalFolder() == 242017, rec.GetMetadata().GetFiledUnder() != rcpb.ReleaseMetadata_FILE_UNKNOWN && rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PRE_VALIDATE,
-		rand.Float32()
+		float64(rand.Float32())
 }
 
 type boxsets struct{}
@@ -592,14 +592,14 @@ func (*boxsets) name() string {
 	return "boxsets"
 }
 
-func (*boxsets) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*boxsets) filter(rec *rcpb.Record) (bool, bool, float64) {
 	rand.Seed(time.Now().UnixNano())
 	return rec.GetRelease().GetFormatQuantity() > 4 && rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_UNKNOWN &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_ARRIVED &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PARENTS &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_SOLD_ARCHIVE,
 		rec.GetMetadata().GetFiledUnder() != rcpb.ReleaseMetadata_FILE_UNKNOWN && rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PRE_VALIDATE,
-		rand.Float32()
+		float64(rand.Float32())
 }
 
 type sonimage struct{}
@@ -608,7 +608,7 @@ func (*sonimage) name() string {
 	return "sonimage"
 }
 
-func (*sonimage) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*sonimage) filter(rec *rcpb.Record) (bool, bool, float64) {
 	found := false
 	for _, label := range rec.GetRelease().GetLabels() {
 		if label.GetName() == "Sonimage" {
@@ -624,7 +624,7 @@ func (*sonimage) filter(rec *rcpb.Record) (bool, bool, float32) {
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_STAGED &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_SOLD_ARCHIVE &&
 			found, rec.GetMetadata().GetFiledUnder() != rcpb.ReleaseMetadata_FILE_UNKNOWN && rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PRE_VALIDATE,
-		rec.GetMetadata().GetOverallScore()
+		float64(rec.GetMetadata().GetOverallScore())
 }
 
 type piecelock struct{}
@@ -633,7 +633,7 @@ func (*piecelock) name() string {
 	return "piecelock"
 }
 
-func (*piecelock) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*piecelock) filter(rec *rcpb.Record) (bool, bool, float64) {
 	found := false
 	for _, label := range rec.GetRelease().GetLabels() {
 		if label.GetName() == "Piecelock 70" {
@@ -649,7 +649,7 @@ func (*piecelock) filter(rec *rcpb.Record) (bool, bool, float32) {
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_STAGED &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_SOLD_ARCHIVE &&
 			found, rec.GetMetadata().GetFiledUnder() != rcpb.ReleaseMetadata_FILE_UNKNOWN && rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PRE_VALIDATE,
-		rec.Metadata.GetOverallScore()
+		float64(rec.Metadata.GetOverallScore())
 }
 
 type april struct{}
@@ -658,7 +658,7 @@ func (*april) name() string {
 	return "april"
 }
 
-func (*april) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*april) filter(rec *rcpb.Record) (bool, bool, float64) {
 	found := false
 	if strings.Contains(rec.GetRelease().GetTitle(), "April") {
 		found = true
@@ -672,7 +672,7 @@ func (*april) filter(rec *rcpb.Record) (bool, bool, float32) {
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_STAGED &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_SOLD_ARCHIVE &&
 			found, rec.GetMetadata().GetFiledUnder() != rcpb.ReleaseMetadata_FILE_UNKNOWN && rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PRE_VALIDATE,
-		rec.Metadata.GetOverallScore()
+		float64(rec.Metadata.GetOverallScore())
 }
 
 type hudson struct{}
@@ -681,7 +681,7 @@ func (*hudson) name() string {
 	return "hudson"
 }
 
-func (*hudson) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*hudson) filter(rec *rcpb.Record) (bool, bool, float64) {
 	found := false
 	for _, label := range rec.GetRelease().GetLabels() {
 		if strings.Contains(label.GetName(), "Hudson") {
@@ -697,7 +697,7 @@ func (*hudson) filter(rec *rcpb.Record) (bool, bool, float32) {
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_STAGED &&
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_SOLD_ARCHIVE &&
 			found, rec.GetMetadata().GetFiledUnder() != rcpb.ReleaseMetadata_FILE_UNKNOWN && rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PRE_VALIDATE,
-		rec.Metadata.GetOverallScore()
+		float64(rec.Metadata.GetOverallScore())
 }
 
 type fall struct{}
@@ -706,7 +706,7 @@ func (*fall) name() string {
 	return "fall"
 }
 
-func (*fall) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*fall) filter(rec *rcpb.Record) (bool, bool, float64) {
 	found := false
 	for _, artist := range rec.GetRelease().GetArtists() {
 		if strings.Contains(artist.GetName(), "Fall") {
@@ -723,7 +723,7 @@ func (*fall) filter(rec *rcpb.Record) (bool, bool, float32) {
 			rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_SOLD_ARCHIVE &&
 			rec.GetMetadata().GetGoalFolder() == 242017 &&
 			found, rec.GetMetadata().GetFiledUnder() != rcpb.ReleaseMetadata_FILE_UNKNOWN && rec.GetMetadata().GetCategory() != rcpb.ReleaseMetadata_PRE_VALIDATE,
-		rec.Metadata.GetOverallScore()
+		float64(rec.Metadata.GetOverallScore())
 }
 
 type oldest struct{}
@@ -732,11 +732,11 @@ func (*oldest) name() string {
 	return "oldest"
 }
 
-func (*oldest) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*oldest) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rec.GetMetadata().GetCategory() == rcpb.ReleaseMetadata_IN_COLLECTION ||
 			rec.GetMetadata().GetCategory() == rcpb.ReleaseMetadata_PRE_VALIDATE,
 		time.Since(time.Unix(rec.GetMetadata().GetLastListenTime(), 0)) < time.Hour*24*365*3,
-		float32(rec.GetMetadata().GetLastListenTime())
+		float64(rec.GetMetadata().GetLastListenTime())
 
 }
 
@@ -746,11 +746,11 @@ func (*oldestSingle) name() string {
 	return "oldest_single"
 }
 
-func (*oldestSingle) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*oldestSingle) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rec.GetRelease().GetFormatQuantity() == 1 && (rec.GetMetadata().GetCategory() == rcpb.ReleaseMetadata_IN_COLLECTION ||
 			rec.GetMetadata().GetCategory() == rcpb.ReleaseMetadata_PRE_VALIDATE) && rec.GetMetadata().GetLastListenTime() != 0,
 		time.Since(time.Unix(rec.GetMetadata().GetLastListenTime(), 0)) < time.Hour*24*365*3,
-		float32(rec.GetMetadata().GetLastListenTime())
+		float64(rec.GetMetadata().GetLastListenTime())
 }
 
 type fastDump struct{}
@@ -759,10 +759,10 @@ func (*fastDump) name() string {
 	return "fast_dump"
 }
 
-func (*fastDump) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*fastDump) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rec.GetMetadata().GetGoalFolder() == 565206,
 		rec.GetMetadata().GetWeightInGrams() > 0,
-		float32(rec.GetMetadata().GetLastListenTime())
+		float64(rec.GetMetadata().GetLastListenTime())
 
 }
 
@@ -772,13 +772,13 @@ func (*keepers) name() string {
 	return "keepers"
 }
 
-func (*keepers) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*keepers) filter(rec *rcpb.Record) (bool, bool, float64) {
 	rand.Seed(time.Now().UnixNano())
 	return rec.GetMetadata().GetFiledUnder() == rcpb.ReleaseMetadata_FILE_12_INCH &&
 			(rec.GetMetadata().GetCategory() == rcpb.ReleaseMetadata_IN_COLLECTION || rec.GetMetadata().GetCategory() == rcpb.ReleaseMetadata_PRE_VALIDATE) &&
 			(rec.GetMetadata().GetBoxState() == rcpb.ReleaseMetadata_BOX_UNKNOWN || rec.GetMetadata().GetBoxState() == rcpb.ReleaseMetadata_OUT_OF_BOX),
 		!(time.Since(time.Unix(rec.GetMetadata().GetLastListenTime(), 0)) > time.Hour*24*30 && rec.GetMetadata().GetKeep() == rcpb.ReleaseMetadata_KEEP_UNKNOWN),
-		rand.Float32()
+		float64(rand.Float32())
 }
 
 type keepers_single struct{}
@@ -787,13 +787,13 @@ func (*keepers_single) name() string {
 	return "keepers_single"
 }
 
-func (*keepers_single) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*keepers_single) filter(rec *rcpb.Record) (bool, bool, float64) {
 	rand.Seed(time.Now().UnixNano())
 	return rec.GetMetadata().GetFiledUnder() == rcpb.ReleaseMetadata_FILE_7_INCH && rec.GetRelease().GetFormatQuantity() == 1 &&
 			(rec.GetMetadata().GetCategory() == rcpb.ReleaseMetadata_IN_COLLECTION || rec.GetMetadata().GetCategory() == rcpb.ReleaseMetadata_PRE_VALIDATE) &&
 			(rec.GetMetadata().GetBoxState() == rcpb.ReleaseMetadata_BOX_UNKNOWN || rec.GetMetadata().GetBoxState() == rcpb.ReleaseMetadata_OUT_OF_BOX),
 		!(time.Since(time.Unix(rec.GetMetadata().GetLastListenTime(), 0)) > time.Hour*24*30 && rec.GetMetadata().GetKeep() == rcpb.ReleaseMetadata_KEEP_UNKNOWN),
-		rand.Float32()
+		float64(rand.Float32())
 }
 
 type keepers_12_single struct{}
@@ -802,13 +802,13 @@ func (*keepers_12_single) name() string {
 	return "keepers_12_single"
 }
 
-func (*keepers_12_single) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*keepers_12_single) filter(rec *rcpb.Record) (bool, bool, float64) {
 	rand.Seed(time.Now().UnixNano())
 	return rec.GetMetadata().GetFiledUnder() == rcpb.ReleaseMetadata_FILE_12_INCH && rec.GetRelease().GetFormatQuantity() == 1 &&
 			(rec.GetMetadata().GetCategory() == rcpb.ReleaseMetadata_IN_COLLECTION || rec.GetMetadata().GetCategory() == rcpb.ReleaseMetadata_PRE_VALIDATE) &&
 			(rec.GetMetadata().GetBoxState() == rcpb.ReleaseMetadata_BOX_UNKNOWN || rec.GetMetadata().GetBoxState() == rcpb.ReleaseMetadata_OUT_OF_BOX),
 		!(time.Since(time.Unix(rec.GetMetadata().GetLastListenTime(), 0)) > time.Hour*24*30 && rec.GetMetadata().GetKeep() == rcpb.ReleaseMetadata_KEEP_UNKNOWN),
-		rand.Float32()
+		float64(rand.Float32())
 }
 
 
@@ -818,9 +818,9 @@ func (*was_parents) name() string {
 	return "was_parents"
 }
 
-func (*was_parents) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*was_parents) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rec.GetMetadata().GetFiledUnder() == rcpb.ReleaseMetadata_FILE_12_INCH && rec.GetMetadata().GetWasParents(), rec.GetMetadata().GetLastListenTime() > 0,
-		float32(rec.GetRelease().GetInstanceId())
+		float64(rec.GetRelease().GetInstanceId())
 }
 
 type was_parents_rev struct{}
@@ -829,9 +829,9 @@ func (*was_parents_rev) name() string {
 	return "was_parents_rev"
 }
 
-func (*was_parents_rev) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*was_parents_rev) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rec.GetMetadata().GetFiledUnder() == rcpb.ReleaseMetadata_FILE_12_INCH && rec.GetMetadata().GetWasParents() && rec.GetRelease().GetFormatQuantity() != 1, rec.GetMetadata().GetLastListenTime() > 0,
-		float32(rec.GetRelease().GetInstanceId())
+		float64(rec.GetRelease().GetInstanceId())
 }
 
 type was_parents_single struct{}
@@ -840,9 +840,9 @@ func (*was_parents_single) name() string {
 	return "was_parents_single"
 }
 
-func (*was_parents_single) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*was_parents_single) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rec.GetMetadata().GetFiledUnder() == rcpb.ReleaseMetadata_FILE_12_INCH && rec.GetMetadata().GetWasParents() && rec.GetRelease().GetFormatQuantity() == 1, rec.GetMetadata().GetLastListenTime() > 0,
-		float32(rec.GetRelease().GetInstanceId())
+		float64(rec.GetRelease().GetInstanceId())
 }
 
 type was_parents_single_2 struct{}
@@ -851,9 +851,9 @@ func (*was_parents_single_2) name() string {
 	return "was_parents_single_2"
 }
 
-func (*was_parents_single_2) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*was_parents_single_2) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rec.GetMetadata().GetFiledUnder() == rcpb.ReleaseMetadata_FILE_12_INCH && rec.GetMetadata().GetWasParents() && rec.GetRelease().GetFormatQuantity() == 1, rec.GetMetadata().GetLastListenTime() > 0,
-		float32(rec.GetRelease().GetInstanceId())
+		float64(rec.GetRelease().GetInstanceId())
 }
 
 type full_parents struct{}
@@ -862,9 +862,9 @@ func (*full_parents) name() string {
 	return "full_parents"
 }
 
-func (*full_parents) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*full_parents) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rec.GetMetadata().GetFiledUnder() == rcpb.ReleaseMetadata_FILE_12_INCH && rec.GetRelease().GetFolderId() == 1727264 || rec.GetRelease().GetFolderId() == 6268933, rec.GetMetadata().GetLastListenTime() > 0,
-		float32(rec.GetRelease().GetInstanceId())
+		float64(rec.GetRelease().GetInstanceId())
 }
 
 type keepersSeven struct{}
@@ -873,13 +873,13 @@ func (*keepersSeven) name() string {
 	return "keepers_seven"
 }
 
-func (*keepersSeven) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*keepersSeven) filter(rec *rcpb.Record) (bool, bool, float64) {
 	rand.Seed(time.Now().UnixNano())
 	return rec.GetMetadata().GetFiledUnder() == rcpb.ReleaseMetadata_FILE_7_INCH &&
 			(rec.GetMetadata().GetCategory() == rcpb.ReleaseMetadata_IN_COLLECTION || rec.GetMetadata().GetCategory() == rcpb.ReleaseMetadata_PRE_VALIDATE) &&
 			(rec.GetMetadata().GetBoxState() == rcpb.ReleaseMetadata_BOX_UNKNOWN || rec.GetMetadata().GetBoxState() == rcpb.ReleaseMetadata_OUT_OF_BOX),
 		!(time.Since(time.Unix(rec.GetMetadata().GetLastListenTime(), 0)) > time.Hour*24*365 && rec.GetMetadata().GetKeep() == rcpb.ReleaseMetadata_KEEP_UNKNOWN),
-		rand.Float32()
+		float64(rand.Float32())
 }
 
 type oldTwelve struct{}
@@ -888,11 +888,11 @@ func (*oldTwelve) name() string {
 	return "old_twelves"
 }
 
-func (*oldTwelve) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*oldTwelve) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rec.GetMetadata().GetFiledUnder() == rcpb.ReleaseMetadata_FILE_12_INCH &&
 			(rec.GetMetadata().GetCategory() == rcpb.ReleaseMetadata_IN_COLLECTION || rec.GetMetadata().GetCategory() == rcpb.ReleaseMetadata_PRE_VALIDATE),
 		time.Since(time.Unix(rec.GetMetadata().GetLastListenTime(), 0)) < time.Hour*24*2*365,
-		float32(rec.GetMetadata().GetLastListenTime())
+		float64(rec.GetMetadata().GetLastListenTime())
 }
 
 type oldFall struct{}
@@ -901,7 +901,7 @@ func (*oldFall) name() string {
 	return "olf_fall"
 }
 
-func (*oldFall) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*oldFall) filter(rec *rcpb.Record) (bool, bool, float64) {
 	rand.Seed(time.Now().UnixNano())
 	foundFall := false
 	for _, artist := range rec.GetRelease().GetArtists() {
@@ -913,7 +913,7 @@ func (*oldFall) filter(rec *rcpb.Record) (bool, bool, float32) {
 	return foundFall && rec.GetMetadata().GetFiledUnder() == rcpb.ReleaseMetadata_FILE_12_INCH &&
 			(rec.GetMetadata().GetCategory() == rcpb.ReleaseMetadata_IN_COLLECTION || rec.GetMetadata().GetCategory() == rcpb.ReleaseMetadata_PRE_VALIDATE),
 		time.Since(time.Unix(rec.GetMetadata().GetLastListenTime(), 0)) < time.Hour*24*365,
-		rand.Float32()
+		float64(rand.Float32())
 }
 
 type was_parents_single_seven struct{}
@@ -922,9 +922,9 @@ func (*was_parents_single_seven) name() string {
 	return "was_parents_single_seven"
 }
 
-func (*was_parents_single_seven) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*was_parents_single_seven) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rec.GetMetadata().GetFiledUnder() == rcpb.ReleaseMetadata_FILE_7_INCH && rec.GetMetadata().GetWasParents() && rec.GetRelease().GetFormatQuantity() == 1, rec.GetMetadata().GetLastListenTime() > 0,
-		float32(rec.GetRelease().GetInstanceId())
+		float64(rec.GetRelease().GetInstanceId())
 }
 
 type was_parents_single_seven_2 struct{}
@@ -933,9 +933,9 @@ func (*was_parents_single_seven_2) name() string {
 	return "was_parents_single_2_seven"
 }
 
-func (*was_parents_single_seven_2) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*was_parents_single_seven_2) filter(rec *rcpb.Record) (bool, bool, float64) {
 	return rec.GetMetadata().GetFiledUnder() == rcpb.ReleaseMetadata_FILE_7_INCH && rec.GetMetadata().GetWasParents() && rec.GetRelease().GetFormatQuantity() == 1, rec.GetMetadata().GetLastListenTime() > 0,
-		float32(rec.GetRelease().GetInstanceId())
+		float64(rec.GetRelease().GetInstanceId())
 }
 
 type project_2025 struct{}
@@ -944,9 +944,33 @@ func (*project_2025) name() string {
 	return "project_2025"
 }
 
-func (*project_2025) filter(rec *rcpb.Record) (bool, bool, float32) {
+func (*project_2025) filter(rec *rcpb.Record) (bool, bool, float64) {
 
 	return rec.GetMetadata().GetFiledUnder() == rcpb.ReleaseMetadata_FILE_12_INCH && (rec.GetMetadata().GetCategory() == rcpb.ReleaseMetadata_IN_COLLECTION || rec.GetMetadata().GetCategory() == rcpb.ReleaseMetadata_PRE_VALIDATE),
 		time.Unix(rec.GetMetadata().GetLastListenTime(), 0).Year() >= 2025,
-		float32(rec.GetRelease().GetInstanceId())
+		float64(rec.GetRelease().GetInstanceId())
+}
+
+const (
+	fillPackageScoreScheme = "fill_package_score"
+	twelveInchFolderID     = int32(242017)
+)
+
+// fillPackageScore validates 12-inch records in folder 242017 missing a positive package score,
+// ordered by last listen timestamp.
+type fillPackageScore struct{}
+
+func (*fillPackageScore) name() string {
+	return fillPackageScoreScheme
+}
+
+func (*fillPackageScore) filter(rec *rcpb.Record) (bool, bool, float64) {
+	meta := rec.GetMetadata()
+	cat := meta.GetCategory()
+	marked := meta.GetFiledUnder() == rcpb.ReleaseMetadata_FILE_12_INCH &&
+		rec.GetRelease().GetFolderId() == twelveInchFolderID &&
+		(cat == rcpb.ReleaseMetadata_IN_COLLECTION || cat == rcpb.ReleaseMetadata_PRE_VALIDATE)
+	done := meta.GetPackageScore() > 0 && cat != rcpb.ReleaseMetadata_PRE_VALIDATE
+	order := float64(meta.GetLastListenTime())
+	return marked, done, order
 }
