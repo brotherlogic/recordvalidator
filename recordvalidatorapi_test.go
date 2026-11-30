@@ -755,3 +755,141 @@ func TestFillPackageScoreCoexistence(t *testing.T) {
 		t.Errorf("fill_package_score CurrentPick = %d, want 20", sc.GetCurrentPick())
 	}
 }
+
+func TestFillPackageScoreRecordMoverValidationTransit(t *testing.T) {
+	ctx := context.Background()
+	r1 := makeFillPackageScoreRecord(492763468, twelveInchFolderID, rcpb.ReleaseMetadata_FILE_12_INCH, rcpb.ReleaseMetadata_IN_COLLECTION, 0, 1689374747, 100)
+	r1.Metadata.GoalFolder = twelveInchFolderID
+	r2 := makeFillPackageScoreRecord(781356910, twelveInchFolderID, rcpb.ReleaseMetadata_FILE_12_INCH, rcpb.ReleaseMetadata_IN_COLLECTION, 0, 1690741887, 100)
+	r2.Metadata.GoalFolder = twelveInchFolderID
+
+	rc := newSyncRecordClient(r1, r2)
+	rc.applyPreValidate = true
+	s := newFillPackageScoreTestServer(t, rc)
+	s.sgs = []schemeGenerator{&fillPackageScore{}}
+
+	// 1. First ClientUpdate initializes fill_package_score and picks 492763468.
+	if _, err := s.ClientUpdate(ctx, &rcpb.ClientUpdateRequest{InstanceId: 492763468}); err != nil {
+		t.Fatalf("init ClientUpdate failed: %v", err)
+	}
+	sc := mustGetScheme(t, s, fillPackageScoreScheme)
+	if sc.GetCurrentPick() != 492763468 {
+		t.Fatalf("initial CurrentPick = %d, want 492763468", sc.GetCurrentPick())
+	}
+	assertSchemeSetInvariants(t, sc)
+
+	// 2. Move 492763468 to cleaning pile (3386035).
+	rc.mutateRecord(492763468, func(r *rcpb.Record) {
+		r.Release.FolderId = 3386035
+	})
+	if _, err := s.ClientUpdate(ctx, &rcpb.ClientUpdateRequest{InstanceId: 492763468}); err != nil {
+		t.Fatalf("cleaning pile ClientUpdate failed: %v", err)
+	}
+	sc = mustGetScheme(t, s, fillPackageScoreScheme)
+	if sc.GetCurrentPick() != 492763468 {
+		t.Fatalf("CurrentPick after cleaning pile move = %d, want 492763468", sc.GetCurrentPick())
+	}
+	if !slices.Contains(sc.GetInstanceIds(), 492763468) || slices.Contains(sc.GetCompletedIds(), 492763468) {
+		t.Fatalf("record 492763468 state wrong in cleaning pile: pending=%v completed=%v", sc.GetInstanceIds(), sc.GetCompletedIds())
+	}
+	assertSchemeSetInvariants(t, sc)
+
+	// 3. Move 492763468 to VALIDATING 12 (7651472).
+	rc.mutateRecord(492763468, func(r *rcpb.Record) {
+		r.Release.FolderId = 7651472
+	})
+	if _, err := s.ClientUpdate(ctx, &rcpb.ClientUpdateRequest{InstanceId: 492763468}); err != nil {
+		t.Fatalf("VALIDATING 12 ClientUpdate failed: %v", err)
+	}
+	sc = mustGetScheme(t, s, fillPackageScoreScheme)
+	if sc.GetCurrentPick() != 492763468 {
+		t.Fatalf("CurrentPick after VALIDATING 12 move = %d, want 492763468", sc.GetCurrentPick())
+	}
+	if !slices.Contains(sc.GetInstanceIds(), 492763468) || slices.Contains(sc.GetCompletedIds(), 492763468) {
+		t.Fatalf("record 492763468 state wrong in VALIDATING 12: pending=%v completed=%v", sc.GetInstanceIds(), sc.GetCompletedIds())
+	}
+	assertSchemeSetInvariants(t, sc)
+
+	// 4. Set PackageScore = 4 while still PRE_VALIDATE in 7651472.
+	rc.mutateRecord(492763468, func(r *rcpb.Record) {
+		r.Metadata.PackageScore = 4
+	})
+	if _, err := s.ClientUpdate(ctx, &rcpb.ClientUpdateRequest{InstanceId: 492763468}); err != nil {
+		t.Fatalf("scored PRE_VALIDATE ClientUpdate failed: %v", err)
+	}
+	sc = mustGetScheme(t, s, fillPackageScoreScheme)
+	if sc.GetCurrentPick() != 492763468 {
+		t.Fatalf("CurrentPick changed to %d while still PRE_VALIDATE, want 492763468", sc.GetCurrentPick())
+	}
+	if !slices.Contains(sc.GetInstanceIds(), 492763468) || slices.Contains(sc.GetCompletedIds(), 492763468) {
+		t.Fatalf("record 492763468 completed prematurely in PRE_VALIDATE: pending=%v completed=%v", sc.GetInstanceIds(), sc.GetCompletedIds())
+	}
+	assertSchemeSetInvariants(t, sc)
+
+	// 5. Transition Category = VALIDATE while still in 7651472.
+	rc.mutateRecord(492763468, func(r *rcpb.Record) {
+		r.Metadata.Category = rcpb.ReleaseMetadata_VALIDATE
+	})
+	if _, err := s.ClientUpdate(ctx, &rcpb.ClientUpdateRequest{InstanceId: 492763468}); err != nil {
+		t.Fatalf("VALIDATE ClientUpdate failed: %v", err)
+	}
+	sc = mustGetScheme(t, s, fillPackageScoreScheme)
+	if sc.GetCurrentPick() != 781356910 {
+		t.Fatalf("CurrentPick after VALIDATE = %d, want 781356910", sc.GetCurrentPick())
+	}
+	if slices.Contains(sc.GetInstanceIds(), 492763468) || !slices.Contains(sc.GetCompletedIds(), 492763468) {
+		t.Fatalf("record 492763468 should move to CompletedIds: pending=%v completed=%v", sc.GetInstanceIds(), sc.GetCompletedIds())
+	}
+	if sc.GetCompleteDate()[492763468] <= 0 {
+		t.Errorf("CompleteDate[492763468] = %d, want > 0", sc.GetCompleteDate()[492763468])
+	}
+	assertSchemeSetInvariants(t, sc)
+
+	// 6. Transition 492763468 to IN_COLLECTION in 7651472 and then back to 242017 -> idempotent.
+	rc.mutateRecord(492763468, func(r *rcpb.Record) {
+		r.Metadata.Category = rcpb.ReleaseMetadata_IN_COLLECTION
+	})
+	if _, err := s.ClientUpdate(ctx, &rcpb.ClientUpdateRequest{InstanceId: 492763468}); err != nil {
+		t.Fatalf("IN_COLLECTION in 7651472 ClientUpdate failed: %v", err)
+	}
+	sc = mustGetScheme(t, s, fillPackageScoreScheme)
+	if sc.GetCurrentPick() != 781356910 || slices.Contains(sc.GetInstanceIds(), 492763468) || !slices.Contains(sc.GetCompletedIds(), 492763468) {
+		t.Fatalf("unexpected state after IN_COLLECTION in 7651472: pick=%d pending=%v completed=%v", sc.GetCurrentPick(), sc.GetInstanceIds(), sc.GetCompletedIds())
+	}
+	assertSchemeSetInvariants(t, sc)
+
+	rc.mutateRecord(492763468, func(r *rcpb.Record) {
+		r.Release.FolderId = twelveInchFolderID
+	})
+	if _, err := s.ClientUpdate(ctx, &rcpb.ClientUpdateRequest{InstanceId: 492763468}); err != nil {
+		t.Fatalf("move back to 242017 ClientUpdate failed: %v", err)
+	}
+	sc = mustGetScheme(t, s, fillPackageScoreScheme)
+	if sc.GetCurrentPick() != 781356910 || slices.Contains(sc.GetInstanceIds(), 492763468) || !slices.Contains(sc.GetCompletedIds(), 492763468) {
+		t.Fatalf("unexpected state after move back to 242017: pick=%d pending=%v completed=%v", sc.GetCurrentPick(), sc.GetInstanceIds(), sc.GetCompletedIds())
+	}
+	assertSchemeSetInvariants(t, sc)
+
+	// 7. Move 781356910 to 7651472 (PRE_VALIDATE), then directly to IN_COLLECTION with PackageScore = 5.
+	rc.mutateRecord(781356910, func(r *rcpb.Record) {
+		r.Release.FolderId = 7651472
+	})
+	if _, err := s.ClientUpdate(ctx, &rcpb.ClientUpdateRequest{InstanceId: 781356910}); err != nil {
+		t.Fatalf("781356910 PRE_VALIDATE in 7651472 ClientUpdate failed: %v", err)
+	}
+	rc.mutateRecord(781356910, func(r *rcpb.Record) {
+		r.Metadata.Category = rcpb.ReleaseMetadata_IN_COLLECTION
+		r.Metadata.PackageScore = 5
+	})
+	if _, err := s.ClientUpdate(ctx, &rcpb.ClientUpdateRequest{InstanceId: 781356910}); err != nil {
+		t.Fatalf("781356910 direct IN_COLLECTION completion ClientUpdate failed: %v", err)
+	}
+	sc = mustGetScheme(t, s, fillPackageScoreScheme)
+	if sc.GetCurrentPick() != 0 {
+		t.Fatalf("CurrentPick after all completed = %d, want 0", sc.GetCurrentPick())
+	}
+	if len(sc.GetInstanceIds()) != 0 || !slices.Contains(sc.GetCompletedIds(), 781356910) {
+		t.Fatalf("expected 781356910 completed and InstanceIds empty: pending=%v completed=%v", sc.GetInstanceIds(), sc.GetCompletedIds())
+	}
+	assertSchemeSetInvariants(t, sc)
+}

@@ -168,6 +168,72 @@ func TestFillPackageScoreFilter(t *testing.T) {
 		)
 	}
 
+	// Validation/listening/cleaning transit folders with GoalFolder == 242017.
+	for _, folderID := range []int32{7651472, 9411766, 812802, 3386035} {
+		for _, score := range []int32{0, 4} {
+			cases = append(cases, testCase{
+				name:       "eligible_transit_pre_validate_folder",
+				rec:        baseRecord(rcpb.ReleaseMetadata_PRE_VALIDATE, rcpb.ReleaseMetadata_FILE_12_INCH, folderID, 242017, rcpb.ReleaseMetadata_OUT_OF_BOX, 1, score, 1700000000),
+				wantMarked: true,
+				wantDone:   false,
+				wantOrder:  1700000000,
+			})
+		}
+	}
+
+	for _, cat := range []rcpb.ReleaseMetadata_Category{
+		rcpb.ReleaseMetadata_VALIDATE,
+		rcpb.ReleaseMetadata_IN_COLLECTION,
+	} {
+		cases = append(cases,
+			testCase{
+				name:       "transit_7651472_scored_done_" + cat.String(),
+				rec:        baseRecord(cat, rcpb.ReleaseMetadata_FILE_12_INCH, 7651472, 242017, rcpb.ReleaseMetadata_OUT_OF_BOX, 1, 4, 1700000000),
+				wantMarked: true,
+				wantDone:   true,
+				wantOrder:  1700000000,
+			},
+			testCase{
+				name:       "transit_7651472_unscored_pending_" + cat.String(),
+				rec:        baseRecord(cat, rcpb.ReleaseMetadata_FILE_12_INCH, 7651472, 242017, rcpb.ReleaseMetadata_OUT_OF_BOX, 1, 0, 1700000000),
+				wantMarked: true,
+				wantDone:   false,
+				wantOrder:  1700000000,
+			},
+		)
+	}
+
+	// Ineligible records in transit or boxed folders.
+	for _, goalID := range []int32{2259637, 0} {
+		cases = append(cases, testCase{
+			name:       "ineligible_transit_7651472_wrong_goal",
+			rec:        baseRecord(rcpb.ReleaseMetadata_PRE_VALIDATE, rcpb.ReleaseMetadata_FILE_12_INCH, 7651472, goalID, rcpb.ReleaseMetadata_OUT_OF_BOX, 1, 0, 1700000000),
+			wantMarked: false,
+			wantDone:   false,
+			wantOrder:  1700000000,
+		})
+	}
+	cases = append(cases, testCase{
+		name:       "ineligible_boxed_folder_with_goal_242017",
+		rec:        baseRecord(rcpb.ReleaseMetadata_PRE_VALIDATE, rcpb.ReleaseMetadata_FILE_12_INCH, 3282985, 242017, rcpb.ReleaseMetadata_IN_THE_BOX, 1, 0, 1700000000),
+		wantMarked: false,
+		wantDone:   false,
+		wantOrder:  1700000000,
+	})
+	for _, cat := range []rcpb.ReleaseMetadata_Category{
+		rcpb.ReleaseMetadata_SOLD_ARCHIVE,
+		rcpb.ReleaseMetadata_UNLISTENED,
+		rcpb.ReleaseMetadata_ARRIVED,
+	} {
+		cases = append(cases, testCase{
+			name:       "ineligible_transit_7651472_category_" + cat.String(),
+			rec:        baseRecord(cat, rcpb.ReleaseMetadata_FILE_12_INCH, 7651472, 242017, rcpb.ReleaseMetadata_OUT_OF_BOX, 1, 0, 1700000000),
+			wantMarked: false,
+			wantDone:   false,
+			wantOrder:  1700000000,
+		})
+	}
+
 	// Never listened and nil record.
 	cases = append(cases,
 		testCase{
