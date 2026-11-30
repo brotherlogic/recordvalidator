@@ -254,7 +254,7 @@ func (s *Server) initScheme(ctx context.Context, sg schemeGenerator) (*pb.Scheme
 		if scheme.Ordering == nil {
 			scheme.Ordering = make(map[int64]float32)
 		}
-		scheme.Ordering[iid] = o
+		scheme.Ordering[iid] = float32(o)
 		s.CtxLog(ctx, fmt.Sprintf("Found %v -> %v,%v", r.GetRelease().GetInstanceId(), f, p))
 		if f {
 			scheme.InstanceIds = append(scheme.InstanceIds, iid)
