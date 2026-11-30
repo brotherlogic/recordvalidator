@@ -1,8 +1,10 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"math/rand"
+	"slices"
 	"sort"
 	"time"
 
@@ -10,7 +12,31 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 	"golang.org/x/net/context"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
+
+func removeID(ids []int64, target int64) ([]int64, bool) {
+	origLen := len(ids)
+	out := slices.DeleteFunc(ids, func(id int64) bool {
+		return id == target
+	})
+	return out, len(out) != origLen
+}
+
+func addUniqueID(ids []int64, target int64) ([]int64, bool) {
+	if slices.Contains(ids, target) {
+		return ids, false
+	}
+	return append(ids, target), true
+}
+
+func orderValue(sc *pb.Scheme, iid int64) float64 {
+	if v, ok := sc.GetOrderingV2()[iid]; ok {
+		return v
+	}
+	return float64(sc.GetOrdering()[iid])
+}
 
 var (
 	resets = promauto.NewGaugeVec(prometheus.GaugeOpts{
@@ -99,6 +125,23 @@ func (s *Server) repick(ctx context.Context, sc *pb.Scheme) {
 	defer func() {
 		s.CtxLog(ctx, fmt.Sprintf("Ran repick for %v -> %v", sc.GetName(), sc.GetCurrentPick()))
 	}()
+
+	if sc.GetName() == fillPackageScoreScheme {
+		var sg schemeGenerator
+		for _, sch := range s.sgs {
+			if sch.name() == fillPackageScoreScheme {
+				sg = sch
+				break
+			}
+		}
+		if sg == nil {
+			sg = &fillPackageScore{}
+		}
+		if err := s.repickFillPackageScore(ctx, sc, sg); err != nil {
+			s.CtxLog(ctx, fmt.Sprintf("repickFillPackageScore failed: %v", err))
+		}
+		return
+	}
 
 	// Don't repick if there's nothing to pick
 	if len(sc.InstanceIds) == 0 {
@@ -194,7 +237,116 @@ func (s *Server) repick(ctx context.Context, sc *pb.Scheme) {
 	}
 }
 
+func (s *Server) repickFillPackageScore(ctx context.Context, sc *pb.Scheme, sg schemeGenerator) error {
+	if sg == nil {
+		sg = &fillPackageScore{}
+	}
+
+	sc.CurrentPick = 0
+	if !sc.GetActive() || len(sc.InstanceIds) == 0 {
+		return nil
+	}
+
+	slices.SortFunc(sc.InstanceIds, func(a, b int64) int {
+		if c := cmp.Compare(orderValue(sc, a), orderValue(sc, b)); c != 0 {
+			return c
+		}
+		return cmp.Compare(a, b)
+	})
+
+	candidates := slices.Clone(sc.InstanceIds)
+	for _, iid := range candidates {
+		rec, err := s.getRecord(ctx, iid)
+		if err != nil {
+			if status.Code(err) == codes.OutOfRange {
+				sc.InstanceIds, _ = removeID(sc.InstanceIds, iid)
+				delete(sc.OrderingV2, iid)
+				continue
+			}
+			return err
+		}
+
+		if rec.GetMetadata().GetDateArrived() == 0 {
+			continue
+		}
+
+		marked, done, order := sg.filter(rec)
+		if sc.OrderingV2 == nil {
+			sc.OrderingV2 = make(map[int64]float64)
+		}
+		sc.OrderingV2[iid] = order
+
+		if !marked {
+			sc.InstanceIds, _ = removeID(sc.InstanceIds, iid)
+			delete(sc.OrderingV2, iid)
+			continue
+		}
+
+		if done {
+			sc.InstanceIds, _ = removeID(sc.InstanceIds, iid)
+			delete(sc.OrderingV2, iid)
+			sc.CompletedIds, _ = addUniqueID(sc.CompletedIds, iid)
+			if sc.CompleteDate == nil {
+				sc.CompleteDate = make(map[int64]int64)
+			}
+			sc.CompleteDate[iid] = time.Now().Unix()
+			continue
+		}
+
+		if err := s.update(ctx, iid, false, false, fillPackageScoreScheme); err != nil {
+			return err
+		}
+		sc.CurrentPick = iid
+		return nil
+	}
+
+	return nil
+}
+
+func (s *Server) initFillPackageScore(ctx context.Context, sg schemeGenerator) (*pb.Scheme, error) {
+	scheme := &pb.Scheme{
+		Name:         fillPackageScoreScheme,
+		StartTime:    time.Now().Unix(),
+		Order:        pb.Scheme_GIVEN_ORDER,
+		Active:       true,
+		CompleteDate: make(map[int64]int64),
+		OrderingV2:   make(map[int64]float64),
+	}
+
+	iids, err := s.getFolderRecords(ctx, twelveInchFolderID)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, iid := range iids {
+		r, err := s.loadRecord(ctx, iid)
+		if err != nil {
+			if status.Code(err) == codes.OutOfRange {
+				continue
+			}
+			return nil, err
+		}
+
+		marked, done, order := sg.filter(r)
+		if !marked {
+			continue
+		}
+		if done {
+			scheme.CompletedIds, _ = addUniqueID(scheme.CompletedIds, iid)
+			scheme.CompleteDate[iid] = time.Now().Unix()
+		} else {
+			scheme.InstanceIds, _ = addUniqueID(scheme.InstanceIds, iid)
+			scheme.OrderingV2[iid] = order
+		}
+	}
+
+	return scheme, nil
+}
+
 func (s *Server) initScheme(ctx context.Context, sg schemeGenerator) (*pb.Scheme, error) {
+	if sg.name() == fillPackageScoreScheme {
+		return s.initFillPackageScore(ctx, sg)
+	}
 	var scheme *pb.Scheme
 	s.CtxLog(ctx, fmt.Sprintf("Init shceme: %v", sg.name()))
 	defer s.CtxLog(ctx, fmt.Sprintf("Init of %v complete -> %v", sg.name(), len(scheme.GetInstanceIds())))
