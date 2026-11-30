@@ -29,6 +29,7 @@ message Scheme {
   map<int64, float> ordering = 10;
   bool active = 11;
   int64 last_validation = 12;
+  map<int64, double> ordering_v2 = 13;
 }
 
 message GetSchemeRequest {
