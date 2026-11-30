@@ -952,12 +952,23 @@ func (*project_2025) filter(rec *rcpb.Record) (bool, bool, float64) {
 }
 
 const (
-	fillPackageScoreScheme = "fill_package_score"
-	twelveInchFolderID     = int32(242017)
+	fillPackageScoreScheme     = "fill_package_score"
+	twelveInchFolderID         = int32(242017)
+	validatingTwelveFolderID   = int32(7651472)
+	validatingOversizeFolderID = int32(9411766)
+	validatingGenericFolderID  = int32(812802)
+	cleaningPileFolderID       = int32(3386035)
 )
 
-// fillPackageScore validates 12-inch records in folder 242017 missing a positive package score,
-// ordered by last listen timestamp.
+func isFillPackageScoreTransitFolder(folderID int32) bool {
+	return folderID == validatingTwelveFolderID ||
+		folderID == validatingOversizeFolderID ||
+		folderID == validatingGenericFolderID ||
+		folderID == cleaningPileFolderID
+}
+
+// fillPackageScore validates 12-inch records in folder 242017 (or its validation/cleaning transit folders)
+// missing a positive package score, ordered by last listen timestamp.
 type fillPackageScore struct{}
 
 func (*fillPackageScore) name() string {
@@ -967,9 +978,15 @@ func (*fillPackageScore) name() string {
 func (*fillPackageScore) filter(rec *rcpb.Record) (bool, bool, float64) {
 	meta := rec.GetMetadata()
 	cat := meta.GetCategory()
+	folderID := rec.GetRelease().GetFolderId()
+	inFolder := folderID == twelveInchFolderID ||
+		(meta.GetGoalFolder() == twelveInchFolderID && isFillPackageScoreTransitFolder(folderID))
+	inCategory := cat == rcpb.ReleaseMetadata_IN_COLLECTION ||
+		cat == rcpb.ReleaseMetadata_PRE_VALIDATE ||
+		cat == rcpb.ReleaseMetadata_VALIDATE
 	marked := meta.GetFiledUnder() == rcpb.ReleaseMetadata_FILE_12_INCH &&
-		rec.GetRelease().GetFolderId() == twelveInchFolderID &&
-		(cat == rcpb.ReleaseMetadata_IN_COLLECTION || cat == rcpb.ReleaseMetadata_PRE_VALIDATE)
+		inFolder &&
+		inCategory
 	done := meta.GetPackageScore() > 0 && cat != rcpb.ReleaseMetadata_PRE_VALIDATE
 	order := float64(meta.GetLastListenTime())
 	return marked, done, order
