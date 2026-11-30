@@ -6,6 +6,7 @@ import (
 	"io/ioutil"
 	"log"
 	"math"
+	"sync"
 	"time"
 
 	"github.com/brotherlogic/goserver"
@@ -74,6 +75,7 @@ type recordClient interface {
 // Server main server type
 type Server struct {
 	*goserver.GoServer
+	mu             sync.Mutex
 	test           bool
 	sgs            []schemeGenerator
 	failLoad       bool
@@ -145,6 +147,7 @@ func Init() *Server {
 	s.sgs = append(s.sgs, &oldFall{})
 	s.sgs = append(s.sgs, &project_2025{})
 	s.sgs = append(s.sgs, &veryOldTwelves{})
+	s.sgs = append(s.sgs, &fillPackageScore{})
 
 	return s
 }

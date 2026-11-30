@@ -23,6 +23,9 @@ var (
 
 // ClientUpdate forces a move
 func (s *Server) ClientUpdate(ctx context.Context, in *rcpb.ClientUpdateRequest) (*rcpb.ClientUpdateResponse, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	schemes, err := s.load(ctx)
 	if err != nil {
 		return nil, err
@@ -57,8 +60,22 @@ func (s *Server) ClientUpdate(ctx context.Context, in *rcpb.ClientUpdateRequest)
 	r, rerr := s.loadRecord(ctx, in.GetInstanceId())
 	if status.Code(rerr) == codes.OutOfRange {
 		// We need to delete this from any active validators
+		var repickErr error
 		count := 0
 		for _, scheme := range schemes.GetSchemes() {
+			if scheme.GetName() == fillPackageScoreScheme {
+				scheme.InstanceIds, _ = removeID(scheme.InstanceIds, in.GetInstanceId())
+				delete(scheme.OrderingV2, in.GetInstanceId())
+				if scheme.GetCurrentPick() == in.GetInstanceId() {
+					scheme.CurrentPick = 0
+					count++
+					if err := s.repickFillPackageScore(ctx, scheme, s.findSchemeGenerator(fillPackageScoreScheme)); err != nil && repickErr == nil {
+						repickErr = err
+					}
+				}
+				current.With(prometheus.Labels{"scheme": scheme.GetName()}).Set(float64(scheme.GetCurrentPick()))
+				continue
+			}
 			if scheme.GetCurrentPick() == in.GetInstanceId() {
 				scheme.CurrentPick = 0
 				count++
@@ -66,7 +83,13 @@ func (s *Server) ClientUpdate(ctx context.Context, in *rcpb.ClientUpdateRequest)
 		}
 		s.CtxLog(ctx, fmt.Sprintf("Deleted %v", count))
 
-		return &rcpb.ClientUpdateResponse{}, s.save(ctx, schemes)
+		if serr := s.save(ctx, schemes); serr != nil {
+			return nil, serr
+		}
+		if repickErr != nil {
+			return nil, repickErr
+		}
+		return &rcpb.ClientUpdateResponse{}, nil
 	}
 
 	if rerr == nil {
@@ -83,6 +106,25 @@ func (s *Server) ClientUpdate(ctx context.Context, in *rcpb.ClientUpdateRequest)
 	picked := false
 	for _, scheme := range schemes.GetSchemes() {
 		s.CtxLog(ctx, fmt.Sprintf("%v -> %v", scheme.GetName(), scheme.GetActive()))
+		if scheme.GetName() == fillPackageScoreScheme {
+			sg := s.findSchemeGenerator(fillPackageScoreScheme)
+			if sg != nil && scheme.GetActive() {
+				changed, err := s.reconcileFillPackageScoreUpdate(ctx, scheme, sg, r)
+				if changed {
+					picked = true
+				}
+				if err != nil {
+					if picked {
+						if serr := s.save(ctx, schemes); serr != nil {
+							return nil, serr
+						}
+					}
+					return nil, err
+				}
+			}
+			continue
+		}
+
 		var sg schemeGenerator
 		for _, schemegen := range s.sgs {
 			if schemegen.name() == scheme.GetName() && len(scheme.GetInstanceIds()) > 0 {
@@ -145,6 +187,18 @@ func (s *Server) ClientUpdate(ctx context.Context, in *rcpb.ClientUpdateRequest)
 			}
 			schemes.Schemes = append(schemes.Schemes, scheme)
 			picked = true
+			if sg.name() == fillPackageScoreScheme {
+				if scheme.GetCurrentPick() == 0 && len(scheme.GetInstanceIds()) > 0 {
+					if err := s.repickFillPackageScore(ctx, scheme, sg); err != nil {
+						current.With(prometheus.Labels{"scheme": scheme.GetName()}).Set(float64(scheme.GetCurrentPick()))
+						if serr := s.save(ctx, schemes); serr != nil {
+							return nil, serr
+						}
+						return nil, err
+					}
+				}
+				current.With(prometheus.Labels{"scheme": scheme.GetName()}).Set(float64(scheme.GetCurrentPick()))
+			}
 		}
 
 	}
@@ -159,6 +213,9 @@ func (s *Server) ClientUpdate(ctx context.Context, in *rcpb.ClientUpdateRequest)
 	}
 	mapper := ""
 	for _, sg := range schemes.GetSchemes() {
+		if sg.GetName() == fillPackageScoreScheme {
+			continue
+		}
 
 		inS := false
 		for _, id := range sg.GetInstanceIds() {
@@ -215,6 +272,9 @@ func (s *Server) ClientUpdate(ctx context.Context, in *rcpb.ClientUpdateRequest)
 
 	// Clean existing schemes
 	for _, sg := range schemes.GetSchemes() {
+		if sg.GetName() == fillPackageScoreScheme {
+			continue
+		}
 		for _, scheme := range s.sgs {
 			if scheme.name() == sg.GetName() {
 				var niids []int64
@@ -249,7 +309,103 @@ func (s *Server) ClientUpdate(ctx context.Context, in *rcpb.ClientUpdateRequest)
 	return &rcpb.ClientUpdateResponse{}, nerr
 }
 
+func (s *Server) findSchemeGenerator(name string) schemeGenerator {
+	for _, sg := range s.sgs {
+		if sg.name() == name {
+			return sg
+		}
+	}
+	return nil
+}
+
+func (s *Server) reconcileFillPackageScoreUpdate(ctx context.Context, scheme *pb.Scheme, sg schemeGenerator, r *rcpb.Record) (bool, error) {
+	if sg == nil {
+		sg = &fillPackageScore{}
+	}
+	iid := r.GetRelease().GetInstanceId()
+	if iid == 0 {
+		return false, nil
+	}
+	if scheme.OrderingV2 == nil {
+		scheme.OrderingV2 = make(map[int64]float64)
+	}
+	if scheme.CompleteDate == nil {
+		scheme.CompleteDate = make(map[int64]int64)
+	}
+
+	marked, done, order := sg.filter(r)
+	changed := false
+	var repickErr error
+	runRepick := func() {
+		prevPending := len(scheme.InstanceIds)
+		prevCompleted := len(scheme.CompletedIds)
+		repickErr = s.repickFillPackageScore(ctx, scheme, sg)
+		if scheme.GetCurrentPick() != 0 || len(scheme.InstanceIds) != prevPending || len(scheme.CompletedIds) != prevCompleted {
+			changed = true
+		}
+	}
+	removePending := func() {
+		if removedPending, ok := removeID(scheme.InstanceIds, iid); ok {
+			scheme.InstanceIds = removedPending
+			changed = true
+		}
+		if _, ok := scheme.OrderingV2[iid]; ok {
+			delete(scheme.OrderingV2, iid)
+			changed = true
+		}
+	}
+	repickIfNeeded := func() {
+		if scheme.GetCurrentPick() == iid {
+			scheme.CurrentPick = 0
+			changed = true
+			runRepick()
+		} else if scheme.GetCurrentPick() == 0 && len(scheme.InstanceIds) > 0 {
+			runRepick()
+		}
+	}
+
+	switch {
+	case !marked:
+		removePending()
+		repickIfNeeded()
+	case done:
+		removePending()
+		if updatedCompleted, added := addUniqueID(scheme.CompletedIds, iid); added {
+			scheme.CompletedIds = updatedCompleted
+			scheme.CompleteDate[iid] = time.Now().Unix()
+			changed = true
+		}
+		repickIfNeeded()
+	default:
+		if updatedCompleted, ok := removeID(scheme.CompletedIds, iid); ok {
+			scheme.CompletedIds = updatedCompleted
+			changed = true
+		}
+		if _, ok := scheme.CompleteDate[iid]; ok {
+			delete(scheme.CompleteDate, iid)
+			changed = true
+		}
+		if updatedPending, added := addUniqueID(scheme.InstanceIds, iid); added {
+			scheme.InstanceIds = updatedPending
+			changed = true
+		}
+		if prevOrder, ok := scheme.OrderingV2[iid]; !ok || prevOrder != order {
+			scheme.OrderingV2[iid] = order
+			changed = true
+		}
+		if scheme.GetCurrentPick() == 0 {
+			runRepick()
+		}
+	}
+
+	current.With(prometheus.Labels{"scheme": scheme.GetName()}).Set(float64(scheme.GetCurrentPick()))
+	return changed, repickErr
+}
+
 func (s *Server) Force(ctx context.Context, req *pb.ForceRequest) (*pb.ForceResponse, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	schemes, err := s.load(ctx)
 	if err != nil {
 		return nil, err
@@ -266,6 +422,9 @@ func (s *Server) Force(ctx context.Context, req *pb.ForceRequest) (*pb.ForceResp
 }
 
 func (s *Server) GetScheme(ctx context.Context, req *pb.GetSchemeRequest) (*pb.GetSchemeResponse, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	schemes, err := s.load(ctx)
 	if err != nil {
 		return nil, err
