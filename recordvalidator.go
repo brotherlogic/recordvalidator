@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/ioutil"
 	"log"
+	"math"
 	"time"
 
 	"github.com/brotherlogic/goserver"
@@ -64,6 +65,12 @@ var (
 	}, []string{"scheme"})
 )
 
+type recordClient interface {
+	QueryRecords(ctx context.Context, in *rcpb.QueryRecordsRequest, opts ...grpc.CallOption) (*rcpb.QueryRecordsResponse, error)
+	GetRecord(ctx context.Context, in *rcpb.GetRecordRequest, opts ...grpc.CallOption) (*rcpb.GetRecordResponse, error)
+	UpdateRecord(ctx context.Context, in *rcpb.UpdateRecordRequest, opts ...grpc.CallOption) (*rcpb.UpdateRecordsResponse, error)
+}
+
 // Server main server type
 type Server struct {
 	*goserver.GoServer
@@ -73,6 +80,7 @@ type Server struct {
 	failRecordLoad bool
 	failSave       bool
 	failLoadAll    bool
+	rcClient       recordClient
 }
 
 // Init builds the server
@@ -143,6 +151,52 @@ func Init() *Server {
 
 func (s *Server) updateMetrics(schemes *pb.Schemes) {
 	for _, sc := range schemes.GetSchemes() {
+		if sc.GetName() == fillPackageScoreScheme {
+			total := len(sc.GetInstanceIds()) + len(sc.GetCompletedIds())
+			prop := float64(0)
+			if total > 0 {
+				prop = float64(len(sc.GetCompletedIds())) / float64(total)
+			}
+
+			finishTime := float64(0)
+			if prop > 0 {
+				dur := time.Since(time.Unix(sc.GetStartTime(), 0)).Seconds()
+				extraDur := dur/prop - dur
+				if !math.IsNaN(extraDur) && !math.IsInf(extraDur, 0) {
+					finishTime = float64(time.Now().Add(time.Second * time.Duration(extraDur)).Unix())
+				}
+			}
+
+			doneCount.With(prometheus.Labels{"scheme": sc.GetName()}).Set(float64(len(sc.GetCompletedIds())))
+			toGo.With(prometheus.Labels{"scheme": sc.GetName(), "active": fmt.Sprintf("%v", sc.GetActive())}).Set(float64(len(sc.GetInstanceIds())))
+			completion.With(prometheus.Labels{"scheme": sc.GetName()}).Set(prop)
+			completionDate.With(prometheus.Labels{"scheme": sc.GetName()}).Set(finishTime)
+
+			today := float64(0)
+			last14days := float64(0)
+			for _, date := range sc.GetCompleteDate() {
+				if time.Since(time.Unix(date, 0)) < time.Hour*24*14 {
+					last14days++
+				}
+				if time.Unix(date, 0).YearDay() == time.Now().YearDay() {
+					today++
+				}
+			}
+
+			compPerDay := last14days / 14
+			finishTimeV2 := float64(0)
+			if compPerDay > 0 {
+				togo := float64(len(sc.GetInstanceIds()))
+				days := togo / compPerDay
+				ftime := time.Now().Add(time.Hour * time.Duration(24*days))
+				finishTimeV2 = float64(ftime.Unix())
+			}
+			perDay.With(prometheus.Labels{"scheme": sc.GetName()}).Set(compPerDay)
+			completionDateV2.With(prometheus.Labels{"scheme": sc.GetName()}).Set(finishTimeV2)
+			toDay.With(prometheus.Labels{"scheme": sc.GetName()}).Set(today)
+			continue
+		}
+
 		prop := float64(len(sc.GetCompletedIds())) / float64(len(sc.GetInstanceIds())+len(sc.GetCompletedIds()))
 		dur := time.Since(time.Unix(sc.GetStartTime(), 0)).Seconds()
 		extraDur := dur/prop - dur
@@ -200,6 +254,16 @@ func (s *Server) load(ctx context.Context) (*pb.Schemes, error) {
 			norder[iid] = sc.GetOrdering()[iid]
 		}
 		sc.Ordering = norder
+
+		if sc.OrderingV2 != nil {
+			norderV2 := make(map[int64]float64)
+			for _, iid := range sc.GetInstanceIds() {
+				if val, ok := sc.OrderingV2[iid]; ok {
+					norderV2[iid] = val
+				}
+			}
+			sc.OrderingV2 = norderV2
+		}
 	}
 	schemes.Schemes = make([]*pb.Scheme, 0)
 	for _, sc := range mapper {
@@ -311,8 +375,21 @@ func (s *Server) load(ctx context.Context) (*pb.Schemes, error) {
 			scheme.Order = pb.Scheme_GIVEN_ORDER
 		}
 
-		// Ensure only keepers and very_old_twelves are active
-		scheme.Active = (scheme.GetName() == "keepers" || scheme.GetName() == "very_old_twelves" || scheme.GetName() == "keepers_single" || scheme.GetName() == "keepers_12_single")
+		if scheme.GetName() == fillPackageScoreScheme {
+			scheme.Order = pb.Scheme_GIVEN_ORDER
+			scheme.Unbox = false
+			scheme.Soft = false
+			if scheme.OrderingV2 == nil {
+				scheme.OrderingV2 = make(map[int64]float64)
+			}
+		}
+
+		// Ensure only keepers, very_old_twelves, keepers_single, keepers_12_single, and fill_package_score are active
+		scheme.Active = (scheme.GetName() == "keepers" ||
+			scheme.GetName() == "very_old_twelves" ||
+			scheme.GetName() == "keepers_single" ||
+			scheme.GetName() == "keepers_12_single" ||
+			scheme.GetName() == fillPackageScoreScheme)
 	}
 
 	return schemes, nil
@@ -346,6 +423,13 @@ func (s *Server) loadRecord(ctx context.Context, iid int64) (*rcpb.Record, error
 	if s.failRecordLoad {
 		return nil, fmt.Errorf("Built too fail")
 	}
+	if s.rcClient != nil {
+		r, err := s.rcClient.GetRecord(ctx, &rcpb.GetRecordRequest{InstanceId: iid})
+		if err != nil {
+			return nil, err
+		}
+		return r.GetRecord(), nil
+	}
 	if s.test {
 		if iid == 1 {
 			return &rcpb.Record{Metadata: &rcpb.ReleaseMetadata{GoalFolder: 2259637}}, nil
@@ -367,6 +451,34 @@ func (s *Server) loadRecord(ctx context.Context, iid int64) (*rcpb.Record, error
 		return nil, err
 	}
 	return r.GetRecord(), nil
+}
+
+func (s *Server) getFolderRecords(ctx context.Context, folderID int32) ([]int64, error) {
+	if s.failLoadAll {
+		return nil, fmt.Errorf("Built to fail")
+	}
+	if s.rcClient != nil {
+		r, err := s.rcClient.QueryRecords(ctx, &rcpb.QueryRecordsRequest{Query: &rcpb.QueryRecordsRequest_FolderId{FolderId: folderID}})
+		if err != nil {
+			return nil, err
+		}
+		return r.GetInstanceIds(), nil
+	}
+	if s.test {
+		return []int64{1, 2, 3}, nil
+	}
+	conn, err := s.FDialServer(ctx, "recordcollection")
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+
+	client := rcpb.NewRecordCollectionServiceClient(conn)
+	r, err := client.QueryRecords(ctx, &rcpb.QueryRecordsRequest{Query: &rcpb.QueryRecordsRequest_FolderId{FolderId: folderID}})
+	if err != nil {
+		return nil, err
+	}
+	return r.GetInstanceIds(), nil
 }
 
 func (s *Server) getAllRecords(ctx context.Context) ([]int64, error) {
@@ -394,6 +506,13 @@ func (s *Server) getRecord(ctx context.Context, iid int64) (*rcpb.Record, error)
 	if s.failLoadAll {
 		return nil, fmt.Errorf("Built to fail")
 	}
+	if s.rcClient != nil {
+		r, err := s.rcClient.GetRecord(ctx, &rcpb.GetRecordRequest{InstanceId: iid})
+		if err != nil {
+			return nil, err
+		}
+		return r.GetRecord(), nil
+	}
 	if s.test {
 		return &rcpb.Record{}, nil
 	}
@@ -412,16 +531,9 @@ func (s *Server) getRecord(ctx context.Context, iid int64) (*rcpb.Record, error)
 }
 
 func (s *Server) update(ctx context.Context, iid int64, soft, unbox bool, scheme string) error {
-	if s.test {
+	if s.rcClient == nil && s.test {
 		return nil
 	}
-	conn, err := s.FDialServer(ctx, "recordcollection")
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
-
-	client := rcpb.NewRecordCollectionServiceClient(conn)
 	req := &rcpb.UpdateRecordRequest{
 		Reason: fmt.Sprintf("Update for validation from %v", scheme),
 		Update: &rcpb.Record{
@@ -441,6 +553,18 @@ func (s *Server) update(ctx context.Context, iid int64, soft, unbox bool, scheme
 		req.Update.Metadata.Category = rcpb.ReleaseMetadata_PRE_SOFT_VALIDATE
 	}
 
+	if s.rcClient != nil {
+		_, err := s.rcClient.UpdateRecord(ctx, req)
+		return err
+	}
+
+	conn, err := s.FDialServer(ctx, "recordcollection")
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+
+	client := rcpb.NewRecordCollectionServiceClient(conn)
 	_, err = client.UpdateRecord(ctx, req)
 	if err != nil {
 		return err

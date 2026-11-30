@@ -80,6 +80,18 @@ func (s *Server) validateScheme(sc *pb.Scheme) {
 			}
 		}
 	}
+
+	if len(sc.GetOrderingV2()) > 0 {
+		instanceSet := make(map[int64]struct{}, len(sc.GetInstanceIds()))
+		for _, iid := range sc.GetInstanceIds() {
+			instanceSet[iid] = struct{}{}
+		}
+		for key := range sc.OrderingV2 {
+			if _, ok := instanceSet[key]; !ok {
+				delete(sc.OrderingV2, key)
+			}
+		}
+	}
 }
 
 func (s *Server) repick(ctx context.Context, sc *pb.Scheme) {
